@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DJ Stream — Вход</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    background: #1E1E2F;
+    font-family: 'Segoe UI', sans-serif;
+    color: #e0e0f0;
+  }
+  .card {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(51,153,255,0.2);
+    border-radius: 16px;
+    padding: 40px;
+    width: 100%;
+    max-width: 380px;
+    box-shadow: 0 0 40px rgba(51,153,255,0.1);
+  }
+  .logo {
+    text-align: center;
+    margin-bottom: 32px;
+  }
+  .logo svg { width: 48px; height: 48px; }
+  .logo h1 { font-size: 1.5rem; color: #3399ff; margin-top: 8px; letter-spacing: 2px; }
+  .logo p { font-size: 0.8rem; color: #8888aa; margin-top: 4px; }
+  label { display: block; font-size: 0.75rem; color: #8888aa; margin-bottom: 6px; letter-spacing: 1px; text-transform: uppercase; }
+  input {
+    width: 100%; padding: 12px 14px;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(51,153,255,0.25);
+    border-radius: 8px; color: #e0e0f0; font-size: 0.95rem;
+    outline: none; transition: border-color 0.2s;
+    margin-bottom: 20px;
+  }
+  input:focus { border-color: #3399ff; }
+  button {
+    width: 100%; padding: 13px;
+    background: #3399ff; border: none; border-radius: 8px;
+    color: #fff; font-size: 1rem; font-weight: 600;
+    cursor: pointer; letter-spacing: 1px;
+    transition: background 0.2s, box-shadow 0.2s;
+  }
+  button:hover { background: #55aaff; box-shadow: 0 0 20px rgba(51,153,255,0.4); }
+  .error {
+    background: rgba(255,80,80,0.15); border: 1px solid rgba(255,80,80,0.3);
+    border-radius: 8px; padding: 10px 14px;
+    color: #ff8080; font-size: 0.85rem; margin-bottom: 20px; text-align: center;
+  }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="logo">
+    <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="12" cy="12" r="10" stroke="#3399ff" stroke-width="1.5"/>
+      <circle cx="12" cy="12" r="4" fill="#3399ff"/>
+      <circle cx="12" cy="12" r="7" stroke="#3399ff" stroke-width="0.5" stroke-dasharray="2 2"/>
+    </svg>
+    <h1>DJ STREAM</h1>
+    <p>Стриминговая платформа</p>
+  </div>
+
+  <form method="POST" action="/login">
+    <label for="username">Логин</label>
+    <input type="text" id="username" name="username" autocomplete="username" required>
+    <label for="password">Пароль</label>
+    <input type="password" id="password" name="password" autocomplete="current-password" required>
+    <button type="submit">Войти</button>
+  </form>
+</div>
+
+<script>
+  if (location.search.includes('error=1')) {
+    const form = document.querySelector('form');
+    const err = document.createElement('div');
+    err.className = 'error';
+    err.textContent = 'Неверный логин или пароль';
+    form.prepend(err);
+  }
+</script>
+</body>
+</html>

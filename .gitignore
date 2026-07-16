@@ -1,0 +1,9 @@
+node_modules/
+.env
+streams/
+radio-tracks/
+radio-state.json
+__pycache__/
+*.mp3
+*.ts
+*.m3u8

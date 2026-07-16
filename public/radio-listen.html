@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DJ Radio — Live</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #1E1E2F; font-family: 'Segoe UI', sans-serif; color: #e0e0f0;
+    min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; padding: 24px;
+  }
+
+  .card {
+    background: rgba(255,255,255,0.03); border: 1px solid rgba(51,153,255,0.15);
+    border-radius: 20px; padding: 40px 36px; max-width: 480px; width: 100%; text-align: center;
+    box-shadow: 0 0 60px rgba(51,153,255,0.06);
+  }
+
+  .radio-circle {
+    width: 100px; height: 100px; border-radius: 50%; margin: 0 auto 20px;
+    background: radial-gradient(circle, rgba(51,153,255,0.2), rgba(30,30,47,0.9));
+    border: 2px solid rgba(51,153,255,0.3);
+    display: flex; align-items: center; justify-content: center; font-size: 2.5rem;
+    position: relative;
+  }
+  .radio-circle.playing { animation: glow 2s infinite; }
+  @keyframes glow {
+    0%,100% { box-shadow: 0 0 20px rgba(51,153,255,0.2); border-color: rgba(51,153,255,0.3); }
+    50% { box-shadow: 0 0 50px rgba(51,153,255,0.5); border-color: rgba(51,153,255,0.7); }
+  }
+  .rings {
+    position: absolute; inset: -8px; border-radius: 50%;
+    border: 1px solid rgba(51,153,255,0.15);
+    animation: ring 3s infinite;
+  }
+  .rings:nth-child(2) { inset: -20px; animation-delay: 0.5s; }
+  @keyframes ring { 0% { opacity: 0.5; } 50% { opacity: 0.1; } 100% { opacity: 0.5; } }
+
+  .brand { font-size: 0.75rem; color: #8888aa; letter-spacing: 3px; text-transform: uppercase; margin-bottom: 6px; }
+  h1 { font-size: 1.5rem; color: #e0e0f0; margin-bottom: 4px; }
+
+  .badge {
+    display: inline-block; padding: 4px 14px; border-radius: 20px;
+    font-size: 0.72rem; font-weight: 700; letter-spacing: 1px; margin-bottom: 24px;
+    background: rgba(255,255,255,0.06); color: #8888aa; border: 1px solid rgba(255,255,255,0.1);
+  }
+  .badge.live { background: rgba(255,60,60,0.15); color: #ff6060; border-color: rgba(255,60,60,0.3); animation: pulse-r 2s infinite; }
+  .badge.waiting { background: rgba(255,180,0,0.1); color: #ffb400; border-color: rgba(255,180,0,0.25); }
+  @keyframes pulse-r { 50% { box-shadow: 0 0 10px rgba(255,60,60,0.3); } }
+
+  /* Custom player */
+  audio { display: none; }
+
+  .player {
+    display: flex; align-items: center; gap: 14px;
+    background: rgba(255,255,255,0.05); border-radius: 40px;
+    padding: 12px 20px; margin-bottom: 24px;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  .play-btn {
+    width: 44px; height: 44px; border-radius: 50%;
+    background: #3399ff; border: none; cursor: pointer; color: #fff;
+    font-size: 1.1rem; display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; transition: background 0.2s;
+  }
+  .play-btn:hover { background: #55aaff; }
+  .play-btn:disabled { background: #444; cursor: default; }
+  .live-pill {
+    background: rgba(255,60,60,0.2); color: #ff6060;
+    border-radius: 20px; padding: 3px 10px; font-size: 0.7rem; font-weight: 700;
+    letter-spacing: 1px; border: 1px solid rgba(255,60,60,0.3);
+    white-space: nowrap;
+  }
+  .volume-wrap { flex: 1; display: flex; align-items: center; gap: 8px; }
+  .vol-icon { font-size: 1rem; color: #8888aa; cursor: pointer; }
+  input[type=range] {
+    flex: 1; height: 4px; border-radius: 2px; cursor: pointer;
+    accent-color: #3399ff; background: rgba(255,255,255,0.1);
+  }
+  .buffering-msg {
+    font-size: 0.75rem; color: #8888aa; margin-bottom: 12px; min-height: 1.2em;
+  }
+
+  .now-playing { margin-bottom: 20px; }
+  .np-label { font-size: 0.7rem; color: #8888aa; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
+  .np-track { font-size: 1rem; color: #3399ff; font-weight: 500; min-height: 1.4em; }
+
+  /* Playlist */
+  .playlist-section { text-align: left; }
+  .pl-label { font-size: 0.7rem; color: #8888aa; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+  .pl-list { list-style: none; display: flex; flex-direction: column; gap: 5px; max-height: 200px; overflow-y: auto; }
+  .pl-list::-webkit-scrollbar { width: 3px; }
+  .pl-list::-webkit-scrollbar-thumb { background: rgba(51,153,255,0.3); border-radius: 2px; }
+  .pl-item { padding: 7px 10px; border-radius: 7px; font-size: 0.82rem; color: #8888aa; display: flex; align-items: center; gap: 8px; }
+  .pl-item.active { background: rgba(51,153,255,0.1); color: #e0e0f0; }
+  .pl-num { font-size: 0.7rem; color: #3399ff; font-weight: 700; min-width: 20px; }
+
+  .meta { margin-top: 20px; font-size: 0.75rem; color: #555577; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="radio-circle" id="radio-circle">
+    <div class="rings"></div>
+    <div class="rings"></div>
+    📻
+  </div>
+
+  <div class="brand">DJ Stream</div>
+  <h1>Радио</h1>
+  <div class="badge" id="badge">Подключение...</div>
+
+  <audio id="audio"></audio>
+
+  <div class="player" id="player" style="display:none">
+    <button class="play-btn" id="play-btn" onclick="togglePlay()" title="Воспроизвести / Пауза">▶</button>
+    <span class="live-pill">● LIVE</span>
+    <div class="volume-wrap">
+      <span class="vol-icon" onclick="toggleMute()">🔊</span>
+      <input type="range" id="volume" min="0" max="1" step="0.02" value="1"
+             oninput="setVolume(this.value)" title="Громкость">
+    </div>
+  </div>
+  <div class="buffering-msg" id="buf-msg"></div>
+
+  <div class="now-playing">
+    <div class="np-label">Сейчас играет</div>
+    <div class="np-track" id="np-track">—</div>
+  </div>
+
+  <div class="playlist-section" id="playlist-section" style="display:none">
+    <div class="pl-label">Плейлист</div>
+    <ul class="pl-list" id="pl-list"></ul>
+  </div>
+
+  <div class="meta" id="meta"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
+<script>
+"use strict";
+
+const pathParts = location.pathname.split("/").filter(Boolean);
+const radioId = pathParts[pathParts.length - 1] || "";
+
+const audio = document.getElementById("audio");
+const badge = document.getElementById("badge");
+const circle = document.getElementById("radio-circle");
+const npTrack = document.getElementById("np-track");
+const meta = document.getElementById("meta");
+const player = document.getElementById("player");
+const playButton = document.getElementById("play-btn");
+
+let hls = null;
+let ws = null;
+
+let isLive = false;
+let started = false;
+let hlsStarting = false;
+let muted = false;
+let prevVolume = 1;
+
+let latestInfo = null;
+let loadedStreamStartedAt = null;
+let pollTimer = null;
+let reconnectTimer = null;
+let metadataTimer = null;
+
+let displayedTrackId = null;
+let displayedPlaylistKey = "";
+
+// ── Player controls ──────────────────────────────────────────────────────────
+
+function setMsg(text) {
+  document.getElementById("buf-msg").textContent = text || "";
+}
+
+function setPlayBtn(playing) {
+  playButton.textContent = playing ? "⏸" : "▶";
+}
+
+function getLiveLatency() {
+  if (hls && Number.isFinite(hls.latency) && hls.latency >= 0) {
+    return hls.latency;
+  }
+
+  if (!audio.seekable || audio.seekable.length === 0) {
+    return 0;
+  }
+
+  try {
+    const liveEdge = audio.seekable.end(audio.seekable.length - 1);
+    return Math.max(0, liveEdge - audio.currentTime);
+  } catch (_) {
+    return 0;
+  }
+}
+
+function seekToLiveEdge(secondsBehind = 2) {
+  if (!audio.seekable || audio.seekable.length === 0) {
+    return false;
+  }
+
+  try {
+    const rangeIndex = audio.seekable.length - 1;
+    const rangeStart = audio.seekable.start(rangeIndex);
+    const liveEdge = audio.seekable.end(rangeIndex);
+
+    audio.currentTime = Math.max(rangeStart, liveEdge - secondsBehind);
+    return true;
+  } catch (error) {
+    console.warn("Не удалось перейти к прямому эфиру:", error);
+    return false;
+  }
+}
+
+function togglePlay() {
+  if (audio.paused) {
+    /*
+     * Радио после паузы продолжает с текущего прямого эфира,
+     * а не проигрывает накопившийся старый буфер.
+     */
+    seekToLiveEdge(2);
+
+    audio.play().catch(error => {
+      console.warn("audio.play():", error);
+      setMsg("Нажмите ещё раз для воспроизведения");
+    });
+  } else {
+    audio.pause();
+  }
+}
+
+function setVolume(value) {
+  const parsed = Number.parseFloat(value);
+  const safeValue = Number.isFinite(parsed)
+    ? Math.max(0, Math.min(1, parsed))
+    : 1;
+
+  audio.volume = safeValue;
+  muted = safeValue === 0;
+
+  document.getElementById("volume").value = String(safeValue);
+  document.querySelector(".vol-icon").textContent =
+    muted ? "🔇" : (safeValue < 0.4 ? "🔉" : "🔊");
+}
+
+function toggleMute() {
+  if (!muted) {
+    prevVolume = audio.volume;
+    setVolume(0);
+  } else {
+    setVolume(prevVolume || 1);
+  }
+}
+
+audio.addEventListener("playing", () => {
+  setMsg("");
+  setPlayBtn(true);
+});
+
+audio.addEventListener("pause", () => {
+  setPlayBtn(false);
+});
+
+audio.addEventListener("waiting", () => {
+  setMsg("Буферизация...");
+});
+
+audio.addEventListener("stalled", () => {
+  setMsg("Ожидание потока...");
+});
+
+audio.addEventListener("canplay", () => {
+  if (!audio.paused) setMsg("");
+});
+
+audio.addEventListener("ended", () => {
+  if (isLive) {
+    setMsg("Возврат в прямой эфир...");
+    scheduleHlsReconnect(500);
+  }
+});
+
+// ── HLS ──────────────────────────────────────────────────────────────────────
+
+function destroyHls() {
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+
+  started = false;
+  hlsStarting = false;
+  loadedStreamStartedAt = null;
+
+  if (hls) {
+    try {
+      hls.destroy();
+    } catch (_) {}
+
+    hls = null;
+  }
+
+  audio.removeAttribute("src");
+  audio.load();
+}
+
+function scheduleHlsReconnect(delayMs = 1500) {
+  if (reconnectTimer || !isLive) return;
+
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+
+    if (!isLive || !latestInfo) return;
+
+    destroyHls();
+    startHls(latestInfo.startedAt);
+  }, delayMs);
+}
+
+function startHls(streamStartedAt) {
+  if (
+    !isLive ||
+    hlsStarting ||
+    (started && loadedStreamStartedAt === streamStartedAt)
+  ) {
+    return;
+  }
+
+  destroyHls();
+
+  hlsStarting = true;
+  loadedStreamStartedAt = streamStartedAt;
+
+  const src =
+    `/streams/radio/stream.m3u8?v=${encodeURIComponent(streamStartedAt || Date.now())}`;
+
+  if (window.Hls && Hls.isSupported()) {
+    hls = new Hls({
+      lowLatencyMode: false,
+      enableWorker: true,
+
+      /*
+       * HLS-сегменты теперь по 2 секунды.
+       * Обычная задержка слушателя будет около 4-6 секунд.
+       */
+      liveSyncDurationCount: 3,
+      liveMaxLatencyDurationCount: 8,
+      maxLiveSyncPlaybackRate: 1.08,
+
+      maxBufferLength: 18,
+      maxMaxBufferLength: 24,
+      backBufferLength: 10,
+      maxBufferHole: 0.5,
+
+      fragLoadingMaxRetry: 8,
+      manifestLoadingMaxRetry: 8,
+      levelLoadingMaxRetry: 8,
+
+      fragLoadingRetryDelay: 700,
+      manifestLoadingRetryDelay: 900,
+      levelLoadingRetryDelay: 900,
+
+      fragLoadingMaxRetryTimeout: 8000,
+      manifestLoadingMaxRetryTimeout: 8000,
+      levelLoadingMaxRetryTimeout: 8000,
+    });
+
+    hls.attachMedia(audio);
+
+    hls.on(Hls.Events.MEDIA_ATTACHED, () => {
+      hls.loadSource(src);
+    });
+
+    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      hlsStarting = false;
+      started = true;
+
+      audio.play().catch(error => {
+        console.warn("Автовоспроизведение заблокировано:", error);
+        setMsg("Нажмите ▶ для воспроизведения");
+      });
+    });
+
+    hls.on(Hls.Events.ERROR, (_, data) => {
+      console.warn("HLS error:", {
+        type: data.type,
+        details: data.details,
+        fatal: data.fatal,
+      });
+
+      if (!data.fatal) return;
+
+      if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+        setMsg("Переподключение к потоку...");
+
+        try {
+          hls.startLoad();
+          return;
+        } catch (_) {
+          scheduleHlsReconnect();
+          return;
+        }
+      }
+
+      if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+        setMsg("Восстановление аудио...");
+
+        try {
+          hls.recoverMediaError();
+          return;
+        } catch (_) {
+          scheduleHlsReconnect();
+          return;
+        }
+      }
+
+      setMsg("Переподключение...");
+      scheduleHlsReconnect();
+    });
+
+    return;
+  }
+
+  if (audio.canPlayType("application/vnd.apple.mpegurl")) {
+    audio.src = src;
+    hlsStarting = false;
+    started = true;
+
+    audio.play().catch(error => {
+      console.warn("Автовоспроизведение заблокировано:", error);
+      setMsg("Нажмите ▶ для воспроизведения");
+    });
+
+    return;
+  }
+
+  hlsStarting = false;
+  setMsg("Этот браузер не поддерживает HLS");
+}
+
+// ── Track metadata synchronized with the sound ───────────────────────────────
+
+function getPlaybackWallClockMs() {
+  /*
+   * FFmpeg добавляет EXT-X-PROGRAM-DATE-TIME в каждый сегмент.
+   * hls.js на его основе сообщает реальное время проигрываемого кадра.
+   */
+  if (hls && hls.playingDate instanceof Date) {
+    const value = hls.playingDate.getTime();
+    if (Number.isFinite(value)) return value;
+  }
+
+  /*
+   * Запасной вариант для native HLS: серверное время минус
+   * фактическое отставание audio от live edge.
+   */
+  const serverNow = latestInfo && Number.isFinite(latestInfo.serverNow)
+    ? latestInfo.serverNow + (Date.now() - (latestInfo.receivedAt || Date.now()))
+    : Date.now();
+
+  return serverNow - getLiveLatency() * 1000;
+}
+
+function findTimelineTrack(playbackTimeMs) {
+  if (!latestInfo || !Array.isArray(latestInfo.timeline)) {
+    return null;
+  }
+
+  let selected = null;
+
+  for (const item of latestInfo.timeline) {
+    const startedAt = Number(item.startedAt);
+
+    if (
+      Number.isFinite(startedAt) &&
+      startedAt <= playbackTimeMs &&
+      (!selected || startedAt > Number(selected.startedAt))
+    ) {
+      selected = item;
+    }
+  }
+
+  return selected;
+}
+
+function renderPlaylist(items, activeTrackId) {
+  const section = document.getElementById("playlist-section");
+  const ul = document.getElementById("pl-list");
+
+  if (!Array.isArray(items) || items.length === 0) {
+    section.style.display = "none";
+    ul.innerHTML = "";
+    displayedPlaylistKey = "";
+    return;
+  }
+
+  const key =
+    items.map(item => `${item.id}:${item.name}`).join("|") +
+    `::${activeTrackId || ""}`;
+
+  if (key === displayedPlaylistKey) return;
+  displayedPlaylistKey = key;
+
+  section.style.display = "block";
+  ul.innerHTML = "";
+
+  items.forEach((item, index) => {
+    const li = document.createElement("li");
+    const number = document.createElement("span");
+    const name = document.createElement("span");
+
+    li.className =
+      "pl-item" + (item.id === activeTrackId ? " active" : "");
+
+    number.className = "pl-num";
+    number.textContent = String(index + 1).padStart(2, "0");
+
+    name.textContent = item.name || "Без названия";
+
+    li.appendChild(number);
+    li.appendChild(name);
+    ul.appendChild(li);
+  });
+
+  const active = ul.querySelector(".active");
+
+  if (active) {
+    active.scrollIntoView({ block: "nearest" });
+  }
+}
+
+function updateDisplayedMetadata() {
+  if (!isLive || !latestInfo) return;
+
+  const playbackTime = getPlaybackWallClockMs();
+  const timelineTrack = findTimelineTrack(playbackTime);
+
+  let trackId = null;
+  let trackName = null;
+
+  if (timelineTrack) {
+    trackId = timelineTrack.trackId || null;
+    trackName = timelineTrack.name || null;
+  } else {
+    trackId = latestInfo.currentTrackId || null;
+    trackName = latestInfo.currentTrack || null;
+  }
+
+  if (trackId !== displayedTrackId || npTrack.textContent !== (trackName || "—")) {
+    displayedTrackId = trackId;
+    npTrack.textContent = trackName || "—";
+  }
+
+  const items = Array.isArray(latestInfo.playlistItems)
+    ? latestInfo.playlistItems
+    : (latestInfo.playlist || []).map((name, index) => ({
+        id: String(index),
+        name,
+      }));
+
+  renderPlaylist(items, trackId);
+}
+
+// ── WebSocket ────────────────────────────────────────────────────────────────
+
+function connectWs() {
+  if (ws || !isLive) return;
+
+  const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+
+  try {
+    ws = new WebSocket(
+      `${protocol}//${location.host}/ws?radioId=${encodeURIComponent(radioId)}`
+    );
+  } catch (error) {
+    console.warn("WebSocket:", error);
+    ws = null;
+    return;
+  }
+
+  ws.onclose = () => {
+    ws = null;
+  };
+
+  ws.onerror = () => {
+    if (ws) {
+      try {
+        ws.close();
+      } catch (_) {}
+    }
+
+    ws = null;
+  };
+}
+
+function disconnectWs() {
+  if (!ws) return;
+
+  try {
+    ws.close();
+  } catch (_) {}
+
+  ws = null;
+}
+
+// ── Polling ──────────────────────────────────────────────────────────────────
+
+async function fetchRadioInfo() {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
+
+  try {
+    const response = await fetch(
+      `/api/radio/info/${encodeURIComponent(radioId)}?t=${Date.now()}`,
+      {
+        cache: "no-store",
+        signal: controller.signal,
+        headers: {
+          "Accept": "application/json",
+          "Cache-Control": "no-cache",
+        },
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+
+    const data = await response.json();
+    data.receivedAt = Date.now();
+    return data;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function poll() {
+  try {
+    const data = await fetchRadioInfo();
+    latestInfo = data;
+
+    if (data.live) {
+      isLive = true;
+
+      badge.textContent = "● В ЭФИРЕ";
+      badge.className = "badge live";
+      circle.className = "radio-circle playing";
+      player.style.display = "flex";
+
+      const listeners = Number(data.listeners) || 0;
+      meta.textContent =
+        listeners > 0 ? `${listeners} слушателей` : "";
+
+      connectWs();
+      updateDisplayedMetadata();
+
+      /*
+       * Если радио было перезапущено администратором, startedAt изменится.
+       * Тогда старый HLS-объект нужно заменить один раз.
+       */
+      if (
+        !started ||
+        loadedStreamStartedAt !== data.startedAt
+      ) {
+        startHls(data.startedAt);
+      }
+    } else {
+      isLive = false;
+      latestInfo = data;
+
+      badge.textContent = "ОФЛАЙН";
+      badge.className = "badge";
+      circle.className = "radio-circle";
+      player.style.display = "none";
+
+      npTrack.textContent = "Радио сейчас не работает";
+      meta.textContent = "";
+      displayedTrackId = null;
+      displayedPlaylistKey = "";
+
+      setMsg("");
+      disconnectWs();
+      destroyHls();
+      renderPlaylist([], null);
+    }
+  } catch (error) {
+    console.warn("Radio info:", error);
+
+    if (!isLive) {
+      badge.textContent = "ОЖИДАНИЕ";
+      badge.className = "badge waiting";
+    }
+  } finally {
+    pollTimer = setTimeout(poll, 1000);
+  }
+}
+
+// ── Start / cleanup ──────────────────────────────────────────────────────────
+
+metadataTimer = setInterval(updateDisplayedMetadata, 250);
+poll();
+
+window.addEventListener("beforeunload", () => {
+  if (pollTimer) clearTimeout(pollTimer);
+  if (metadataTimer) clearInterval(metadataTimer);
+  if (reconnectTimer) clearTimeout(reconnectTimer);
+
+  disconnectWs();
+  destroyHls();
+});
+</script>
+</body>
+</html>

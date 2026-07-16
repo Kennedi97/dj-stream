@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DJ Stream — Радио</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #1E1E2F; font-family: 'Segoe UI', sans-serif; color: #e0e0f0; min-height: 100vh; }
+
+  header { display: flex; align-items: center; gap: 0; border-bottom: 1px solid rgba(51,153,255,0.15); background: rgba(255,255,255,0.02); }
+  .brand { color: #3399ff; font-weight: 700; font-size: 1.1rem; letter-spacing: 2px; padding: 16px 24px; }
+  nav { display: flex; flex: 1; }
+  nav a {
+    padding: 18px 22px; font-size: 0.82rem; letter-spacing: 1px; text-decoration: none;
+    color: #8888aa; border-bottom: 2px solid transparent; transition: all 0.2s;
+  }
+  nav a:hover { color: #3399ff; }
+  nav a.active { color: #3399ff; border-bottom-color: #3399ff; }
+  .header-right { padding: 16px 24px; margin-left: auto; }
+  .header-right a { color: #8888aa; font-size: 0.8rem; text-decoration: none; }
+  .header-right a:hover { color: #3399ff; }
+
+  .main { display: grid; grid-template-columns: 1fr 340px; gap: 24px; padding: 24px 28px; max-width: 1200px; margin: 0 auto; }
+  @media (max-width: 900px) { .main { grid-template-columns: 1fr; } }
+
+  .panel { background: rgba(255,255,255,0.03); border: 1px solid rgba(51,153,255,0.12); border-radius: 14px; padding: 22px; }
+  .panel h2 { font-size: 0.82rem; color: #8888aa; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 18px; }
+
+  /* Upload zone */
+  .upload-zone {
+    border: 2px dashed rgba(51,153,255,0.25); border-radius: 10px;
+    padding: 28px; text-align: center; margin-bottom: 16px;
+    cursor: pointer; transition: all 0.2s; position: relative;
+  }
+  .upload-zone:hover, .upload-zone.drag-over { border-color: #3399ff; background: rgba(51,153,255,0.06); }
+  .upload-zone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .upload-zone .icon { font-size: 2rem; margin-bottom: 8px; }
+  .upload-zone p { color: #8888aa; font-size: 0.85rem; }
+  .upload-zone span { color: #3399ff; }
+
+  /* Upload progress */
+  .upload-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
+  .upload-item { background: rgba(255,255,255,0.04); border-radius: 8px; padding: 8px 12px; font-size: 0.82rem; }
+  .upload-item .name { margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .progress-bar { height: 3px; background: rgba(255,255,255,0.08); border-radius: 2px; overflow: hidden; }
+  .progress-fill { height: 100%; background: #3399ff; transition: width 0.3s; }
+  .upload-item.done .progress-fill { background: #44cc88; }
+  .upload-item.error .progress-fill { background: #ff6060; }
+
+  /* Playlist */
+  #playlist { list-style: none; display: flex; flex-direction: column; gap: 6px; max-height: 400px; overflow-y: auto; }
+  #playlist::-webkit-scrollbar { width: 4px; }
+  #playlist::-webkit-scrollbar-thumb { background: rgba(51,153,255,0.3); border-radius: 2px; }
+  .track-item {
+    display: flex; align-items: center; gap: 10px;
+    background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 8px; padding: 9px 12px; font-size: 0.86rem;
+    transition: border-color 0.2s;
+  }
+  .track-item.playing { border-color: rgba(51,153,255,0.4); background: rgba(51,153,255,0.06); }
+  .track-num { color: #3399ff; font-size: 0.72rem; font-weight: 700; min-width: 22px; }
+  .track-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .track-move { display: flex; flex-direction: column; gap: 1px; }
+  .move-btn { background: none; border: none; color: #555577; cursor: pointer; line-height: 1; font-size: 0.7rem; padding: 1px 3px; }
+  .move-btn:hover { color: #3399ff; }
+  .track-del { background: none; border: none; color: #555577; cursor: pointer; font-size: 0.9rem; padding: 0 2px; }
+  .track-del:hover { color: #ff6060; }
+  .empty-msg { color: #555577; font-size: 0.85rem; text-align: center; padding: 24px; }
+
+  /* Radio controls */
+  .radio-status-card {
+    background: rgba(255,255,255,0.03); border: 1px solid rgba(51,153,255,0.12);
+    border-radius: 12px; padding: 20px; margin-bottom: 16px; text-align: center;
+  }
+  .radio-status-card .big-icon { font-size: 3rem; margin-bottom: 8px; }
+  .radio-badge {
+    display: inline-block; padding: 4px 14px; border-radius: 20px; font-size: 0.75rem;
+    font-weight: 700; letter-spacing: 1px; margin-bottom: 14px;
+    background: rgba(255,255,255,0.06); color: #8888aa; border: 1px solid rgba(255,255,255,0.1);
+  }
+  .radio-badge.on { background: rgba(51,153,255,0.15); color: #3399ff; border-color: rgba(51,153,255,0.3); animation: pulse-blue 2s infinite; }
+  @keyframes pulse-blue { 0%,100% { box-shadow: none; } 50% { box-shadow: 0 0 12px rgba(51,153,255,0.3); } }
+
+  .current-track { font-size: 0.9rem; color: #e0e0f0; margin-bottom: 4px; }
+  .current-sub { font-size: 0.75rem; color: #8888aa; margin-bottom: 16px; }
+
+  .btn-radio {
+    width: 100%; padding: 13px; border-radius: 10px; border: none;
+    font-size: 0.95rem; font-weight: 700; letter-spacing: 2px; cursor: pointer;
+    transition: all 0.25s; margin-bottom: 10px;
+  }
+  .btn-radio.start { background: #3399ff; color: #fff; box-shadow: 0 0 16px rgba(51,153,255,0.3); }
+  .btn-radio.start:hover { background: #55aaff; }
+  .btn-radio.stop { background: rgba(255,60,60,0.18); color: #ff6060; border: 1px solid rgba(255,60,60,0.3); }
+  .btn-radio.stop:hover { background: rgba(255,60,60,0.28); }
+  .btn-radio:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* Listen link */
+  .link-box { background: rgba(51,153,255,0.07); border: 1px solid rgba(51,153,255,0.2); border-radius: 10px; padding: 14px; }
+  .link-box p { font-size: 0.7rem; color: #8888aa; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
+  .link-row { display: flex; gap: 8px; }
+  .link-row input { flex: 1; padding: 9px 12px; background: rgba(0,0,0,0.3); border: 1px solid rgba(51,153,255,0.2); border-radius: 7px; color: #3399ff; font-size: 0.8rem; outline: none; }
+  .link-row button { padding: 9px 12px; background: rgba(51,153,255,0.15); border: 1px solid rgba(51,153,255,0.3); border-radius: 7px; color: #3399ff; font-size: 0.78rem; cursor: pointer; white-space: nowrap; }
+  .link-row button:hover { background: rgba(51,153,255,0.25); }
+
+  .meta-row { display: flex; justify-content: space-between; font-size: 0.75rem; color: #666688; margin-top: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">DJ STREAM</div>
+  <nav>
+    <a href="/dashboard">DJ Stream</a>
+    <a href="/radio" class="active">Радио</a>
+  </nav>
+  <div class="header-right"><a href="/logout">Выйти</a></div>
+</header>
+
+<div class="main">
+  <!-- Left: Playlist -->
+  <div>
+    <div class="panel">
+      <h2>Плейлист радио</h2>
+
+      <div class="upload-zone" id="upload-zone">
+        <input type="file" id="file-input" accept="audio/*" multiple onchange="handleFiles(this.files)">
+        <div class="icon">🎵</div>
+        <p><span>Нажми для загрузки</span> или перетащи файлы<br>MP3, FLAC, WAV, AAC, OGG</p>
+      </div>
+
+      <div class="upload-list" id="upload-list"></div>
+
+      <ul id="playlist">
+        <li class="empty-msg">Плейлист пуст — загрузи треки</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- Right: Controls -->
+  <div>
+    <div class="radio-status-card">
+      <div class="big-icon" id="radio-icon">📻</div>
+      <div class="radio-badge" id="radio-badge">ОСТАНОВЛЕНО</div>
+      <div class="current-track" id="current-track">Нет активного трека</div>
+      <div class="current-sub" id="current-sub"></div>
+      <button class="btn-radio start" id="btn-radio" onclick="toggleRadio()">ЗАПУСТИТЬ РАДИО</button>
+    </div>
+
+    <div class="link-box">
+      <p>Постоянная ссылка для слушателей</p>
+      <div class="link-row">
+        <input type="text" id="listen-url" readonly>
+        <button onclick="copyLink()">Копировать</button>
+      </div>
+    </div>
+
+    <div class="meta-row">
+      <span id="listeners-count"></span>
+      <span id="uptime"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+let radioState = null;
+let uptimeTimer = null;
+
+// ─── Upload ───────────────────────────────────────────────────────────────────
+
+const zone = document.getElementById('upload-zone');
+zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
+zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+zone.addEventListener('drop', e => {
+  e.preventDefault(); zone.classList.remove('drag-over');
+  handleFiles(e.dataTransfer.files);
+});
+
+function handleFiles(files) {
+  for (const file of files) uploadFile(file);
+  document.getElementById('file-input').value = '';
+}
+
+function uploadFile(file) {
+  const list = document.getElementById('upload-list');
+  const item = document.createElement('div');
+  item.className = 'upload-item';
+  item.innerHTML = `<div class="name">${file.name}</div><div class="progress-bar"><div class="progress-fill" style="width:0%"></div></div>`;
+  list.appendChild(item);
+  const fill = item.querySelector('.progress-fill');
+
+  const fd = new FormData();
+  fd.append('file', file);
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', '/api/radio/upload');
+  xhr.upload.onprogress = e => {
+    if (e.lengthComputable) fill.style.width = Math.round(e.loaded / e.total * 100) + '%';
+  };
+  xhr.onload = () => {
+    if (xhr.status === 200) {
+      item.classList.add('done');
+      fill.style.width = '100%';
+      setTimeout(() => item.remove(), 2000);
+      loadState();
+    } else {
+      item.classList.add('error');
+    }
+  };
+  xhr.onerror = () => item.classList.add('error');
+  xhr.send(fd);
+}
+
+// ─── Playlist render ──────────────────────────────────────────────────────────
+
+function renderPlaylist(playlist, currentIndex) {
+  const ul = document.getElementById('playlist');
+  ul.innerHTML = '';
+  if (!playlist.length) {
+    ul.innerHTML = '<li class="empty-msg">Плейлист пуст — загрузи треки</li>';
+    return;
+  }
+  playlist.forEach((t, i) => {
+    const li = document.createElement('li');
+    li.className = 'track-item' + (i === currentIndex && radioState?.status === 'playing' ? ' playing' : '');
+    li.innerHTML = `
+      <span class="track-num">${String(i+1).padStart(2,'0')}</span>
+      <span class="track-name">${t.name}</span>
+      <div class="track-move">
+        <button class="move-btn" onclick="moveTrack(${i}, ${i-1})" ${i===0?'disabled':''}>▲</button>
+        <button class="move-btn" onclick="moveTrack(${i}, ${i+1})" ${i===playlist.length-1?'disabled':''}>▼</button>
+      </div>
+      <button class="track-del" onclick="deleteTrack('${t.id}')">✕</button>`;
+    ul.appendChild(li);
+  });
+}
+
+async function moveTrack(from, to) {
+  await fetch('/api/radio/reorder', { method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fromIndex: from, toIndex: to }) });
+  loadState();
+}
+
+async function deleteTrack(id) {
+  if (!confirm('Удалить трек? Файл будет удалён с сервера.')) return;
+  await fetch(`/api/radio/track/${id}`, { method: 'DELETE' });
+  loadState();
+}
+
+// ─── Radio control ────────────────────────────────────────────────────────────
+
+async function toggleRadio() {
+  const btn = document.getElementById('btn-radio');
+  btn.disabled = true;
+  if (radioState?.status === 'playing') {
+    await fetch('/api/radio/stop', { method: 'POST' });
+  } else {
+    const r = await fetch('/api/radio/start', { method: 'POST' });
+    const d = await r.json();
+    if (d.error) { alert(d.error); btn.disabled = false; return; }
+  }
+  await loadState();
+  btn.disabled = false;
+}
+
+// ─── State polling ────────────────────────────────────────────────────────────
+
+async function loadState() {
+  const d = await fetch('/api/radio/state').then(r => r.json());
+  radioState = d;
+
+  document.getElementById('listen-url').value = d.listenUrl;
+  renderPlaylist(d.playlist, 0);
+
+  const badge = document.getElementById('radio-badge');
+  const btn = document.getElementById('btn-radio');
+  const icon = document.getElementById('radio-icon');
+  const ct = document.getElementById('current-track');
+  const cs = document.getElementById('current-sub');
+
+  if (d.status === 'playing') {
+    badge.textContent = '● В ЭФИРЕ'; badge.className = 'radio-badge on';
+    btn.textContent = 'ОСТАНОВИТЬ РАДИО'; btn.className = 'btn-radio stop';
+    icon.textContent = '🔴';
+    ct.textContent = d.playlist[0]?.name || '—';
+    cs.textContent = 'Сервер воспроизводит плейлист';
+  } else {
+    badge.textContent = 'ОСТАНОВЛЕНО'; badge.className = 'radio-badge';
+    btn.textContent = 'ЗАПУСТИТЬ РАДИО'; btn.className = 'btn-radio start';
+    icon.textContent = '📻';
+    ct.textContent = 'Нет активного трека';
+    cs.textContent = '';
+  }
+
+  document.getElementById('listeners-count').textContent =
+    d.listeners > 0 ? `👥 ${d.listeners} слушателей` : '';
+
+  // Uptime
+  clearInterval(uptimeTimer);
+  if (d.status === 'playing' && d.startedAt) {
+    const update = () => {
+      const s = Math.floor((Date.now() - d.startedAt) / 1000);
+      const h = String(Math.floor(s/3600)).padStart(2,'0');
+      const m = String(Math.floor((s%3600)/60)).padStart(2,'0');
+      const ss = String(s%60).padStart(2,'0');
+      document.getElementById('uptime').textContent = `⏱ ${h}:${m}:${ss}`;
+    };
+    update();
+    uptimeTimer = setInterval(update, 1000);
+  } else {
+    document.getElementById('uptime').textContent = '';
+  }
+}
+
+function copyLink() {
+  navigator.clipboard.writeText(document.getElementById('listen-url').value).then(() => {
+    const b = document.querySelector('.link-row button');
+    b.textContent = 'Скопировано!';
+    setTimeout(() => b.textContent = 'Копировать', 2000);
+  });
+}
+
+loadState();
+setInterval(loadState, 5000);
+</script>
+</body>
+</html>

@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DJ Stream — Live</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #1E1E2F; font-family: 'Segoe UI', sans-serif; color: #e0e0f0; min-height: 100vh; display: flex; flex-direction: column; }
+
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 24px;
+    border-bottom: 1px solid rgba(51,153,255,0.15);
+    background: rgba(255,255,255,0.02);
+  }
+  .brand { color: #3399ff; font-weight: 700; letter-spacing: 2px; font-size: 1rem; }
+  .badges { display: flex; gap: 10px; align-items: center; }
+  .badge {
+    padding: 4px 12px; border-radius: 20px; font-size: 0.72rem; font-weight: 700;
+    letter-spacing: 1px;
+  }
+  .badge-live { background: rgba(255,60,60,0.15); color: #ff6060; border: 1px solid rgba(255,60,60,0.3); animation: pulse-red 2s infinite; }
+  .badge-waiting { background: rgba(255,180,0,0.1); color: #ffb400; border: 1px solid rgba(255,180,0,0.25); }
+  .badge-off { background: rgba(255,255,255,0.05); color: #666688; border: 1px solid rgba(255,255,255,0.08); }
+  @keyframes pulse-red { 0%,100% { box-shadow: none; } 50% { box-shadow: 0 0 10px rgba(255,60,60,0.3); } }
+  .viewers { color: #8888aa; font-size: 0.78rem; }
+
+  .content { display: grid; grid-template-columns: 1fr 300px; gap: 20px; padding: 20px 24px; flex: 1; }
+  @media (max-width: 800px) { .content { grid-template-columns: 1fr; } }
+
+  /* Player */
+  .player-wrap { background: #0d0d1a; border-radius: 12px; overflow: hidden; aspect-ratio: 16/9; position: relative; }
+  video#player { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .overlay {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 12px;
+    background: rgba(13,13,26,0.85);
+  }
+  .overlay svg { opacity: 0.4; }
+  .overlay .msg { color: #8888aa; font-size: 0.9rem; }
+  .overlay .submsg { color: #555577; font-size: 0.78rem; }
+
+  /* Tracklist */
+  .panel {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(51,153,255,0.12);
+    border-radius: 12px; padding: 18px;
+    align-self: start;
+  }
+  .panel h2 { font-size: 0.75rem; color: #8888aa; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 14px; }
+  .track-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+  .track-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 12px; border-radius: 8px;
+    background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.05);
+    font-size: 0.85rem;
+  }
+  .track-num { color: #3399ff; font-size: 0.72rem; font-weight: 700; min-width: 20px; }
+  .empty-msg { color: #555577; font-size: 0.83rem; text-align: center; padding: 16px; }
+
+  .meta { margin-top: 16px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.06); }
+  .meta p { font-size: 0.75rem; color: #666688; margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">DJ STREAM</div>
+  <div class="badges">
+    <span class="badge badge-off" id="live-badge">...</span>
+    <span class="viewers" id="viewers-count"></span>
+  </div>
+</header>
+
+<div class="content">
+  <div>
+    <div class="player-wrap">
+      <video id="player" controls autoplay playsinline></video>
+      <div class="overlay" id="overlay">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="#3399ff"><circle cx="12" cy="12" r="10" stroke="#3399ff" stroke-width="1.5" fill="none"/><circle cx="12" cy="12" r="4" fill="#3399ff"/></svg>
+        <span class="msg" id="overlay-msg">Подключение...</span>
+        <span class="submsg" id="overlay-sub"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Треклист</h2>
+    <ul class="track-list" id="track-list">
+      <li class="empty-msg">Загрузка...</li>
+    </ul>
+    <div class="meta">
+      <p id="meta-time"></p>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
+<script>
+const streamId = location.pathname.split('/').pop();
+let hls = null;
+let ws = null;
+let started = false;
+
+function renderTracklist(list) {
+  const ul = document.getElementById('track-list');
+  ul.innerHTML = '';
+  if (!list || list.length === 0) {
+    ul.innerHTML = '<li class="empty-msg">Треклист не добавлен</li>';
+    return;
+  }
+  list.forEach((t, i) => {
+    const li = document.createElement('li');
+    li.className = 'track-item';
+    li.innerHTML = `<span class="track-num">${String(i+1).padStart(2,'0')}</span><span>${t}</span>`;
+    ul.appendChild(li);
+  });
+}
+
+function setOverlay(msg, sub, visible) {
+  const o = document.getElementById('overlay');
+  o.style.display = visible ? 'flex' : 'none';
+  document.getElementById('overlay-msg').textContent = msg;
+  document.getElementById('overlay-sub').textContent = sub || '';
+}
+
+function startHls() {
+  const video = document.getElementById('player');
+  const src = `/streams/${streamId}/stream.m3u8`;
+
+  if (Hls.isSupported()) {
+    if (hls) { hls.destroy(); hls = null; }
+    hls = new Hls({
+      lowLatencyMode: false,
+      maxBufferLength: 10,
+      liveSyncDurationCount: 3,
+      liveBackBufferLength: 30,
+    });
+    hls.loadSource(src);
+    hls.attachMedia(video);
+    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      video.play().catch(() => {});
+      setOverlay('', '', false);
+      started = true;
+    });
+    hls.on(Hls.Events.ERROR, (_, data) => {
+      if (data.fatal) {
+        setOverlay('Соединение потеряно', 'Переподключение...', true);
+        started = false;
+        hls.destroy(); hls = null;
+      }
+    });
+  } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+    video.src = src;
+    video.play().catch(() => {});
+    setOverlay('', '', false);
+    started = true;
+  }
+}
+
+function connectViewerWs() {
+  if (ws) return;
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  ws = new WebSocket(`${proto}//${location.host}/ws?streamId=${streamId}&role=viewer`);
+  ws.onclose = () => { ws = null; };
+  ws.onerror = () => { ws = null; };
+}
+
+async function poll() {
+  try {
+    const info = await fetch(`/api/stream/${streamId}/info`).then(r => r.json());
+    const badge = document.getElementById('live-badge');
+    const vc = document.getElementById('viewers-count');
+
+    if (info.live) {
+      badge.textContent = '● LIVE';
+      badge.className = 'badge badge-live';
+      vc.textContent = info.viewers > 0 ? `${info.viewers} зрит.` : '';
+
+      if (!started) {
+        setOverlay('Запуск...', 'Подготовка потока', true);
+        setTimeout(startHls, 4000);
+      }
+
+      connectViewerWs();
+
+      renderTracklist(info.tracklist);
+
+      if (info.startedAt) {
+        const elapsed = Math.floor((Date.now() - info.startedAt) / 1000);
+        const h = Math.floor(elapsed / 3600).toString().padStart(2,'0');
+        const m = Math.floor((elapsed % 3600) / 60).toString().padStart(2,'0');
+        const s = (elapsed % 60).toString().padStart(2,'0');
+        document.getElementById('meta-time').textContent = `В эфире: ${h}:${m}:${s}`;
+      }
+    } else if (info.waiting) {
+      badge.textContent = 'СКОРО';
+      badge.className = 'badge badge-waiting';
+      setOverlay('Трансляция скоро начнётся', 'Ожидание...', true);
+    } else {
+      badge.textContent = 'OFFLINE';
+      badge.className = 'badge badge-off';
+      if (started) {
+        setOverlay('Трансляция завершена', '', true);
+        if (hls) { hls.destroy(); hls = null; }
+        started = false;
+      } else {
+        setOverlay('Трансляция не найдена', 'Возможно, она ещё не начата', true);
+      }
+    }
+  } catch(e) {
+    console.error(e);
+  }
+}
+
+setOverlay('Подключение...', '', true);
+poll();
+setInterval(poll, 5000);
+</script>
+</body>
+</html>

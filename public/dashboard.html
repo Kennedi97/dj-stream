@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DJ Stream — Панель</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #1E1E2F; font-family: 'Segoe UI', sans-serif; color: #e0e0f0; min-height: 100vh; }
+
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 28px;
+    border-bottom: 1px solid rgba(51,153,255,0.15);
+    background: rgba(255,255,255,0.02);
+  }
+  .brand { color: #3399ff; font-weight: 700; font-size: 1.1rem; letter-spacing: 2px; }
+  .status-badge {
+    padding: 5px 14px; border-radius: 20px; font-size: 0.78rem; font-weight: 600;
+    letter-spacing: 1px; background: rgba(255,255,255,0.06); color: #8888aa;
+    border: 1px solid rgba(255,255,255,0.1);
+  }
+  .status-badge.live { background: rgba(255,60,60,0.15); color: #ff6060; border-color: rgba(255,60,60,0.3); animation: pulse-red 2s infinite; }
+  @keyframes pulse-red { 0%,100% { box-shadow: none; } 50% { box-shadow: 0 0 12px rgba(255,60,60,0.4); } }
+  header a { color: #8888aa; font-size: 0.8rem; text-decoration: none; }
+  header a:hover { color: #3399ff; }
+
+  .main { display: grid; grid-template-columns: 1fr 360px; gap: 24px; padding: 24px 28px; max-width: 1200px; margin: 0 auto; }
+  @media (max-width: 900px) { .main { grid-template-columns: 1fr; } }
+
+  .panel { background: rgba(255,255,255,0.03); border: 1px solid rgba(51,153,255,0.12); border-radius: 14px; padding: 22px; }
+  .panel h2 { font-size: 0.85rem; color: #8888aa; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 18px; }
+
+  /* Preview */
+  .preview-wrap { position: relative; background: #0d0d1a; border-radius: 10px; overflow: hidden; aspect-ratio: 16/9; margin-bottom: 12px; }
+  video#preview { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .preview-off {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 8px; color: #555577;
+  }
+  .preview-off svg { opacity: 0.35; }
+  .preview-off span { font-size: 0.85rem; }
+
+  /* Live controls overlay */
+  .live-controls {
+    position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+    display: none; gap: 8px; align-items: center;
+  }
+  .live-controls.visible { display: flex; }
+  .ctrl-btn {
+    width: 42px; height: 42px; border-radius: 50%; border: none; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s; backdrop-filter: blur(8px);
+  }
+  .ctrl-btn.on  { background: rgba(51,153,255,0.25); border: 1.5px solid rgba(51,153,255,0.5); color: #3399ff; }
+  .ctrl-btn.off { background: rgba(255,60,60,0.25);  border: 1.5px solid rgba(255,60,60,0.5);  color: #ff6060; }
+  .ctrl-btn:hover { transform: scale(1.1); }
+  .ctrl-btn svg { pointer-events: none; }
+
+  /* Device selects */
+  .device-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px; }
+  .device-row label { display: block; font-size: 0.72rem; color: #8888aa; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 6px; }
+  select {
+    width: 100%; padding: 9px 12px;
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(51,153,255,0.2);
+    border-radius: 8px; color: #e0e0f0; font-size: 0.82rem; outline: none;
+  }
+  select option[value="none"] { color: #666688; }
+  select:focus { border-color: #3399ff; }
+
+  /* Button row */
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .btn-secondary {
+    padding: 10px; border-radius: 8px; font-size: 0.82rem; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    transition: background 0.2s;
+  }
+  .btn-cam { background: rgba(51,153,255,0.1); border: 1px solid rgba(51,153,255,0.3); color: #3399ff; }
+  .btn-cam:hover { background: rgba(51,153,255,0.2); }
+  .btn-sys { background: rgba(100,60,200,0.1); border: 1px solid rgba(100,60,200,0.3); color: #aa88ff; }
+  .btn-sys:hover { background: rgba(100,60,200,0.2); }
+  .btn-sys.active { background: rgba(100,60,200,0.25); border-color: rgba(100,60,200,0.6); color: #cc99ff; }
+
+  /* Status dots */
+  .status-row {
+    display: flex; align-items: center; gap: 14px; margin-bottom: 14px;
+    padding: 8px 12px; border-radius: 8px;
+    background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07);
+    font-size: 0.75rem; flex-wrap: wrap;
+  }
+  .dot-item { display: flex; align-items: center; gap: 5px; color: #666688; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #333355; flex-shrink: 0; }
+  .dot.green { background: #44cc88; box-shadow: 0 0 6px rgba(68,204,136,0.6); }
+  .dot.blue  { background: #3399ff; box-shadow: 0 0 6px rgba(51,153,255,0.6); }
+  .dot.purple{ background: #aa88ff; box-shadow: 0 0 6px rgba(170,136,255,0.6); }
+  .dot.red   { background: #ff6060; box-shadow: 0 0 6px rgba(255,96,96,0.6); }
+
+  /* Go Live */
+  .btn-live {
+    width: 100%; padding: 14px; border-radius: 10px; border: none;
+    font-size: 1rem; font-weight: 700; letter-spacing: 2px; cursor: pointer;
+    transition: all 0.25s; margin-bottom: 10px;
+  }
+  .btn-live.go   { background: #3399ff; color: #fff; box-shadow: 0 0 20px rgba(51,153,255,0.3); }
+  .btn-live.go:hover { background: #55aaff; box-shadow: 0 0 30px rgba(51,153,255,0.5); }
+  .btn-live.stop { background: rgba(255,60,60,0.2); color: #ff6060; border: 1px solid rgba(255,60,60,0.3); }
+  .btn-live.stop:hover { background: rgba(255,60,60,0.3); }
+  .btn-live:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* Stream URL */
+  .stream-url-box { display: none; background: rgba(51,153,255,0.07); border: 1px solid rgba(51,153,255,0.2); border-radius: 10px; padding: 14px; }
+  .stream-url-box.visible { display: block; }
+  .stream-url-box p { font-size: 0.72rem; color: #8888aa; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
+  .url-row { display: flex; gap: 8px; }
+  .url-row input { flex: 1; padding: 9px 12px; background: rgba(0,0,0,0.3); border: 1px solid rgba(51,153,255,0.2); border-radius: 7px; color: #3399ff; font-size: 0.82rem; outline: none; }
+  .url-row button { padding: 9px 14px; background: rgba(51,153,255,0.15); border: 1px solid rgba(51,153,255,0.3); border-radius: 7px; color: #3399ff; font-size: 0.8rem; cursor: pointer; }
+  .url-row button:hover { background: rgba(51,153,255,0.25); }
+
+  /* Tracklist */
+  .tracklist-input-row { display: flex; gap: 8px; margin-bottom: 14px; }
+  .tracklist-input-row input {
+    flex: 1; padding: 9px 12px; background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(51,153,255,0.2); border-radius: 8px;
+    color: #e0e0f0; font-size: 0.9rem; outline: none;
+  }
+  .tracklist-input-row input:focus { border-color: #3399ff; }
+  .tracklist-input-row button { padding: 9px 16px; background: rgba(51,153,255,0.15); border: 1px solid rgba(51,153,255,0.3); border-radius: 8px; color: #3399ff; font-size: 1.1rem; cursor: pointer; }
+  .tracklist-input-row button:hover { background: rgba(51,153,255,0.25); }
+  #tracklist { list-style: none; display: flex; flex-direction: column; gap: 6px; max-height: 340px; overflow-y: auto; }
+  #tracklist::-webkit-scrollbar { width: 4px; }
+  #tracklist::-webkit-scrollbar-thumb { background: rgba(51,153,255,0.3); border-radius: 2px; }
+  .track-item { display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06); border-radius: 8px; padding: 9px 12px; font-size: 0.88rem; }
+  .track-num { color: #3399ff; font-size: 0.75rem; font-weight: 700; min-width: 22px; }
+  .track-name { flex: 1; }
+  .track-del { background: none; border: none; color: #555577; cursor: pointer; font-size: 1rem; padding: 0 4px; }
+  .track-del:hover { color: #ff6060; }
+  .empty-list { color: #555577; font-size: 0.85rem; text-align: center; padding: 20px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">DJ STREAM</div>
+  <nav style="display:flex;flex:1">
+    <a href="/dashboard" class="nav-link active" style="padding:18px 22px;font-size:0.82rem;letter-spacing:1px;text-decoration:none;color:#3399ff;border-bottom:2px solid #3399ff;">DJ Stream</a>
+    <a href="/radio" class="nav-link" style="padding:18px 22px;font-size:0.82rem;letter-spacing:1px;text-decoration:none;color:#8888aa;border-bottom:2px solid transparent;">Радио</a>
+  </nav>
+  <div style="display:flex;align-items:center;gap:16px;padding:0 24px">
+    <span class="status-badge" id="status-badge">OFFLINE</span>
+    <a href="/logout" style="color:#8888aa;font-size:0.8rem;text-decoration:none">Выйти</a>
+  </div>
+</header>
+
+<div class="main">
+  <div>
+    <div class="panel">
+      <h2>Камера и звук</h2>
+
+      <div class="preview-wrap">
+        <video id="preview" autoplay muted playsinline></video>
+        <div class="preview-off" id="preview-off">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="#3399ff"><path d="M18 10.48V6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2v-4.48l4 3.98v-11l-4 3.98z"/></svg>
+          <span>Выбери устройства и нажми «Применить»</span>
+        </div>
+        <!-- Live controls overlay -->
+        <div class="live-controls" id="live-controls">
+          <button class="ctrl-btn on" id="btn-cam-ctrl" onclick="toggleCamera()" title="Камера">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M18 10.48V6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2v-4.48l4 3.98v-11l-4 3.98z"/></svg>
+          </button>
+          <button class="ctrl-btn on" id="btn-mic-ctrl" onclick="toggleMic()" title="Микрофон">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm-1-9c0-.55.45-1 1-1s1 .45 1 1v6c0 .55-.45 1-1 1s-1-.45-1-1V5zm6 6c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Device selects -->
+      <div class="device-row">
+        <div>
+          <label>Камера</label>
+          <select id="sel-video"></select>
+        </div>
+        <div>
+          <label>Микрофон</label>
+          <select id="sel-audio"></select>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn-secondary btn-cam" onclick="applyDevices()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z"/></svg>
+          Применить
+        </button>
+        <button class="btn-secondary btn-sys" id="btn-sysaudio" onclick="toggleSystemAudio()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg>
+          Системный звук
+        </button>
+      </div>
+
+      <!-- Status indicators -->
+      <div class="status-row" id="status-row">
+        <div class="dot-item"><div class="dot" id="d-cam"></div><span id="l-cam">Камера выкл</span></div>
+        <div class="dot-item"><div class="dot" id="d-mic"></div><span id="l-mic">Микрофон выкл</span></div>
+        <div class="dot-item"><div class="dot" id="d-sys"></div><span id="l-sys">Сист. звук выкл</span></div>
+      </div>
+
+      <button class="btn-live go" id="btn-live" onclick="toggleLive()" disabled>НАЧАТЬ ТРАНСЛЯЦИЮ</button>
+
+      <div class="stream-url-box" id="url-box">
+        <p>Ссылка для зрителей</p>
+        <div class="url-row">
+          <input type="text" id="stream-url" readonly>
+          <button onclick="copyUrl()">Копировать</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tracklist -->
+  <div>
+    <div class="panel">
+      <h2>Треклист</h2>
+      <div class="tracklist-input-row">
+        <input type="text" id="track-input" placeholder="Исполнитель — Название" onkeydown="if(event.key==='Enter')addTrack()">
+        <button onclick="addTrack()">+</button>
+      </div>
+      <ul id="tracklist">
+        <li class="empty-list">Треклист пуст</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script>
+let localStream = null;
+let systemAudioStream = null;
+let audioContext = null;
+let mixedAudioDestination = null;
+let ws = null;
+let recorder = null;
+let currentStreamId = null;
+let tracklist = [];
+let isLive = false;
+let camEnabled = true;
+let micEnabled = true;
+
+// ─── Devices ─────────────────────────────────────────────────────────────────
+
+async function loadDevices() {
+  const devices = await navigator.mediaDevices.enumerateDevices();
+  const vs = document.getElementById('sel-video');
+  const as = document.getElementById('sel-audio');
+  const prevV = vs.value, prevA = as.value;
+
+  vs.innerHTML = '<option value="none">— Не использовать —</option>';
+  as.innerHTML = '<option value="none">— Не использовать —</option>';
+
+  devices.forEach(d => {
+    if (d.kind === 'videoinput') vs.appendChild(new Option(d.label || 'Камера', d.deviceId));
+    if (d.kind === 'audioinput') as.appendChild(new Option(d.label || 'Микрофон', d.deviceId));
+  });
+
+  if (prevV) for (let o of vs.options) if (o.value === prevV) { o.selected = true; break; }
+  if (prevA) for (let o of as.options) if (o.value === prevA) { o.selected = true; break; }
+}
+
+async function applyDevices() {
+  const vid = document.getElementById('sel-video').value;
+  const aud = document.getElementById('sel-audio').value;
+
+  if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+
+  const constraints = {};
+  if (vid !== 'none') constraints.video = vid ? { deviceId: { exact: vid } } : true;
+  if (aud !== 'none') constraints.audio = aud ? { deviceId: { exact: aud } } : true;
+
+  if (Object.keys(constraints).length > 0) {
+    try {
+      localStream = await navigator.mediaDevices.getUserMedia(constraints);
+    } catch(e) {
+      alert('Ошибка доступа к устройствам: ' + e.message);
+      return;
+    }
+  }
+
+  const preview = document.getElementById('preview');
+  if (localStream && localStream.getVideoTracks().length > 0) {
+    preview.srcObject = localStream;
+    document.getElementById('preview-off').style.display = 'none';
+  } else {
+    preview.srcObject = null;
+    document.getElementById('preview-off').style.display = 'flex';
+  }
+
+  // Reset controls state
+  camEnabled = true;
+  micEnabled = true;
+  updateCtrlButtons();
+  document.getElementById('live-controls').className =
+    (localStream && (localStream.getVideoTracks().length > 0 || localStream.getAudioTracks().length > 0))
+      ? 'live-controls visible' : 'live-controls';
+
+  await loadDevices();
+  // Re-select chosen devices
+  if (localStream) {
+    const vs = document.getElementById('sel-video');
+    const as = document.getElementById('sel-audio');
+    localStream.getVideoTracks().forEach(t => { for (let o of vs.options) if (o.value === t.getSettings().deviceId) o.selected = true; });
+    localStream.getAudioTracks().forEach(t => { for (let o of as.options) if (o.value === t.getSettings().deviceId) o.selected = true; });
+  }
+
+  checkCanGoLive();
+  updateStatus();
+}
+
+// ─── Camera / Mic toggles ────────────────────────────────────────────────────
+
+function toggleCamera() {
+  camEnabled = !camEnabled;
+  if (localStream) localStream.getVideoTracks().forEach(t => t.enabled = camEnabled);
+  const preview = document.getElementById('preview');
+  document.getElementById('preview-off').style.display = camEnabled ? 'none' : 'flex';
+  if (!camEnabled) {
+    document.getElementById('preview-off').querySelector('span').textContent = 'Камера выключена';
+  }
+  updateCtrlButtons();
+  updateStatus();
+}
+
+function toggleMic() {
+  micEnabled = !micEnabled;
+  if (localStream) localStream.getAudioTracks().forEach(t => t.enabled = micEnabled);
+  updateCtrlButtons();
+  updateStatus();
+}
+
+function updateCtrlButtons() {
+  const hasCam = localStream && localStream.getVideoTracks().length > 0;
+  const hasMic = localStream && localStream.getAudioTracks().length > 0;
+
+  const cc = document.getElementById('btn-cam-ctrl');
+  const mc = document.getElementById('btn-mic-ctrl');
+
+  cc.style.display = hasCam ? 'flex' : 'none';
+  mc.style.display = hasMic ? 'flex' : 'none';
+
+  cc.className = 'ctrl-btn ' + (camEnabled ? 'on' : 'off');
+  mc.className = 'ctrl-btn ' + (micEnabled ? 'on' : 'off');
+
+  // Update mic icon
+  mc.innerHTML = micEnabled
+    ? `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm-1-9c0-.55.45-1 1-1s1 .45 1 1v6c0 .55-.45 1-1 1s-1-.45-1-1V5zm6 6c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>`
+    : `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M19 11h-1.7c0 .74-.16 1.43-.43 2.05l1.23 1.23c.56-.98.9-2.09.9-3.28zm-4.02.17c0-.06.02-.11.02-.17V5c0-1.66-1.34-3-3-3S9 3.34 9 5v.18l5.98 5.99zM4.27 3L3 4.27l6.01 6.01V11c0 1.66 1.33 3 2.99 3 .22 0 .44-.03.65-.08l1.66 1.66c-.71.33-1.5.52-2.31.52-2.76 0-5.3-2.1-5.3-5.1H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c.91-.13 1.77-.45 2.54-.9L19.73 21 21 19.73 4.27 3z"/></svg>`;
+
+  // Update camera icon
+  cc.innerHTML = camEnabled
+    ? `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M18 10.48V6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2v-4.48l4 3.98v-11l-4 3.98z"/></svg>`
+    : `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M21 6.5l-4-4-13 13 4 4 13-13zm-14.46.84L7.96 6H16c1.1 0 2 .9 2 2v.04L6.54 7.34zM20 17.48V8c0-.28-.06-.54-.14-.79l-2 2V16H8.52l-2 2H16c1.1 0 2-.9 2-2h.17L20 17.48zM3 6.17l-.9.9C2.04 7.32 2 7.66 2 8v8c0 1.1.9 2 2 2h8.83l-10-10.17.17.34z"/></svg>`;
+}
+
+// ─── System audio ─────────────────────────────────────────────────────────────
+
+async function toggleSystemAudio() {
+  const btn = document.getElementById('btn-sysaudio');
+  if (systemAudioStream) {
+    systemAudioStream.getTracks().forEach(t => t.stop());
+    systemAudioStream = null;
+    btn.className = 'btn-secondary btn-sys';
+    checkCanGoLive();
+    updateStatus();
+    return;
+  }
+  try {
+    const ds = await navigator.mediaDevices.getDisplayMedia({
+      video: true,
+      audio: { echoCancellation: false, noiseSuppression: false, sampleRate: 44100 }
+    });
+    const audioTracks = ds.getAudioTracks();
+    if (audioTracks.length === 0) {
+      ds.getTracks().forEach(t => t.stop());
+      alert('Системный звук не захвачен.\n\nПри выборе источника поставь галочку «Поделиться системным звуком».');
+      return;
+    }
+    ds.getVideoTracks().forEach(t => t.stop());
+    systemAudioStream = new MediaStream(audioTracks);
+    audioTracks[0].onended = () => {
+      systemAudioStream = null;
+      btn.className = 'btn-secondary btn-sys';
+      updateStatus();
+    };
+    btn.className = 'btn-secondary btn-sys active';
+    checkCanGoLive();
+    updateStatus();
+  } catch(e) {
+    if (e.name !== 'NotAllowedError') alert('Ошибка: ' + e.message);
+  }
+}
+
+// ─── Status indicators ────────────────────────────────────────────────────────
+
+function updateStatus() {
+  const hasCamTrack = localStream && localStream.getVideoTracks().length > 0;
+  const hasMicTrack = localStream && localStream.getAudioTracks().length > 0;
+  const hasSys = systemAudioStream && systemAudioStream.getAudioTracks().length > 0;
+
+  const dc = document.getElementById('d-cam'), lc = document.getElementById('l-cam');
+  const dm = document.getElementById('d-mic'), lm = document.getElementById('l-mic');
+  const ds = document.getElementById('d-sys'), ls = document.getElementById('l-sys');
+
+  if (hasCamTrack) {
+    dc.className = camEnabled ? 'dot blue' : 'dot red';
+    lc.textContent = camEnabled ? (localStream.getVideoTracks()[0].label || 'Камера') : 'Камера выкл';
+  } else {
+    dc.className = 'dot'; lc.textContent = 'Камера не используется';
+  }
+
+  if (hasMicTrack) {
+    dm.className = micEnabled ? 'dot green' : 'dot red';
+    lm.textContent = micEnabled ? (localStream.getAudioTracks()[0].label || 'Микрофон') : 'Микрофон замьючен';
+  } else {
+    dm.className = 'dot'; lm.textContent = 'Микрофон не используется';
+  }
+
+  if (hasSys) {
+    ds.className = 'dot purple';
+    ls.textContent = 'Сист. звук: ВКЛ';
+  } else {
+    ds.className = 'dot'; ls.textContent = 'Сист. звук: выкл';
+  }
+}
+
+function checkCanGoLive() {
+  const hasAny = (localStream && localStream.getTracks().length > 0) ||
+                 (systemAudioStream && systemAudioStream.getTracks().length > 0);
+  document.getElementById('btn-live').disabled = !hasAny;
+}
+
+// ─── Stream ───────────────────────────────────────────────────────────────────
+
+function buildStreamForRecorder() {
+  const tracks = [];
+  if (localStream) localStream.getVideoTracks().forEach(t => tracks.push(t));
+
+  const hasSys = systemAudioStream && systemAudioStream.getAudioTracks().length > 0;
+  const hasMic = localStream && localStream.getAudioTracks().length > 0;
+
+  if (hasSys && hasMic) {
+    if (!audioContext) audioContext = new AudioContext();
+    mixedAudioDestination = audioContext.createMediaStreamDestination();
+    audioContext.createMediaStreamSource(new MediaStream(localStream.getAudioTracks())).connect(mixedAudioDestination);
+    audioContext.createMediaStreamSource(systemAudioStream).connect(mixedAudioDestination);
+    tracks.push(mixedAudioDestination.stream.getAudioTracks()[0]);
+  } else if (hasSys) {
+    tracks.push(systemAudioStream.getAudioTracks()[0]);
+  } else if (hasMic) {
+    tracks.push(localStream.getAudioTracks()[0]);
+  }
+
+  return new MediaStream(tracks);
+}
+
+async function toggleLive() {
+  if (isLive) await stopLive(); else await startLive();
+}
+
+async function startLive() {
+  const btn = document.getElementById('btn-live');
+  btn.disabled = true;
+  btn.textContent = 'Запуск...';
+  try {
+    const res = await fetch('/api/stream/start', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tracklist })
+    });
+    currentStreamId = (await res.json()).streamId;
+
+    const wsProto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    ws = new WebSocket(`${wsProto}//${location.host}/ws?streamId=${currentStreamId}&role=broadcaster`);
+    ws.binaryType = 'arraybuffer';
+    await new Promise((ok, fail) => { ws.onopen = ok; ws.onerror = fail; setTimeout(fail, 5000); });
+
+    const streamToRecord = buildStreamForRecorder();
+    const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
+      ? 'video/webm;codecs=vp8,opus' : 'video/webm';
+    recorder = new MediaRecorder(streamToRecord, { mimeType, videoBitsPerSecond: 1500000, audioBitsPerSecond: 128000 });
+    recorder.ondataavailable = e => { if (e.data.size > 0 && ws.readyState === WebSocket.OPEN) ws.send(e.data); };
+    recorder.start(1000);
+    isLive = true;
+
+    document.getElementById('stream-url').value = `${location.origin}/watch/${currentStreamId}`;
+    document.getElementById('url-box').classList.add('visible');
+    btn.textContent = 'ЗАВЕРШИТЬ ТРАНСЛЯЦИЮ';
+    btn.className = 'btn-live stop';
+    btn.disabled = false;
+    document.getElementById('status-badge').textContent = '● LIVE';
+    document.getElementById('status-badge').className = 'status-badge live';
+  } catch(e) {
+    btn.textContent = 'НАЧАТЬ ТРАНСЛЯЦИЮ';
+    btn.className = 'btn-live go';
+    btn.disabled = false;
+    alert('Ошибка: ' + e.message);
+  }
+}
+
+async function stopLive() {
+  const btn = document.getElementById('btn-live');
+  btn.disabled = true;
+  if (recorder && recorder.state !== 'inactive') recorder.stop();
+  if (ws) { ws.close(); ws = null; }
+  if (audioContext) { audioContext.close(); audioContext = null; mixedAudioDestination = null; }
+  if (currentStreamId) { await fetch(`/api/stream/${currentStreamId}/stop`, { method: 'POST' }); currentStreamId = null; }
+  isLive = false;
+  btn.textContent = 'НАЧАТЬ ТРАНСЛЯЦИЮ';
+  btn.className = 'btn-live go';
+  btn.disabled = false;
+  document.getElementById('url-box').classList.remove('visible');
+  document.getElementById('status-badge').textContent = 'OFFLINE';
+  document.getElementById('status-badge').className = 'status-badge';
+}
+
+// ─── Tracklist ────────────────────────────────────────────────────────────────
+
+function addTrack() {
+  const inp = document.getElementById('track-input');
+  if (!inp.value.trim()) return;
+  tracklist.push(inp.value.trim());
+  inp.value = '';
+  renderTracklist();
+  if (currentStreamId) syncTracklist();
+}
+
+function removeTrack(i) {
+  tracklist.splice(i, 1);
+  renderTracklist();
+  if (currentStreamId) syncTracklist();
+}
+
+function renderTracklist() {
+  const ul = document.getElementById('tracklist');
+  ul.innerHTML = '';
+  if (!tracklist.length) {
+    ul.innerHTML = '<li class="empty-list">Треклист пуст</li>';
+    return;
+  }
+  tracklist.forEach((t, i) => {
+    const li = document.createElement('li');
+    li.className = 'track-item';
+    li.innerHTML = `<span class="track-num">${String(i+1).padStart(2,'0')}</span><span class="track-name">${t}</span><button class="track-del" onclick="removeTrack(${i})">✕</button>`;
+    ul.appendChild(li);
+  });
+}
+
+async function syncTracklist() {
+  await fetch(`/api/stream/${currentStreamId}/tracklist`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tracklist })
+  });
+}
+
+function copyUrl() {
+  navigator.clipboard.writeText(document.getElementById('stream-url').value).then(() => {
+    const b = document.querySelector('.url-row button');
+    b.textContent = 'Скопировано!';
+    setTimeout(() => b.textContent = 'Копировать', 2000);
+  });
+}
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+
+(async () => {
+  await navigator.mediaDevices.getUserMedia({ audio: true, video: true }).catch(() => {});
+  await loadDevices();
+  updateStatus();
+  updateCtrlButtons();
+  const ex = await fetch('/api/my-stream').then(r => r.json());
+  if (ex.streamId) { currentStreamId = ex.streamId; tracklist = ex.tracklist || []; renderTracklist(); }
+})();
+</script>
+</body>
+</html>

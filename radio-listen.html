@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DJ Radio — Live</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #1E1E2F; font-family: 'Segoe UI', sans-serif; color: #e0e0f0;
+    min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; padding: 24px;
+  }
+
+  .card {
+    background: rgba(255,255,255,0.03); border: 1px solid rgba(51,153,255,0.15);
+    border-radius: 20px; padding: 40px 36px; max-width: 480px; width: 100%; text-align: center;
+    box-shadow: 0 0 60px rgba(51,153,255,0.06);
+  }
+
+  .radio-circle {
+    width: 100px; height: 100px; border-radius: 50%; margin: 0 auto 20px;
+    background: radial-gradient(circle, rgba(51,153,255,0.2), rgba(30,30,47,0.9));
+    border: 2px solid rgba(51,153,255,0.3);
+    display: flex; align-items: center; justify-content: center; font-size: 2.5rem;
+    position: relative;
+  }
+  .radio-circle.playing { animation: glow 2s infinite; }
+  @keyframes glow {
+    0%,100% { box-shadow: 0 0 20px rgba(51,153,255,0.2); border-color: rgba(51,153,255,0.3); }
+    50% { box-shadow: 0 0 50px rgba(51,153,255,0.5); border-color: rgba(51,153,255,0.7); }
+  }
+  .rings {
+    position: absolute; inset: -8px; border-radius: 50%;
+    border: 1px solid rgba(51,153,255,0.15);
+    animation: ring 3s infinite;
+  }
+  .rings:nth-child(2) { inset: -20px; animation-delay: 0.5s; }
+  @keyframes ring { 0% { opacity: 0.5; } 50% { opacity: 0.1; } 100% { opacity: 0.5; } }
+
+  .brand { font-size: 0.75rem; color: #8888aa; letter-spacing: 3px; text-transform: uppercase; margin-bottom: 6px; }
+  h1 { font-size: 1.5rem; color: #e0e0f0; margin-bottom: 4px; }
+
+  .badge {
+    display: inline-block; padding: 4px 14px; border-radius: 20px;
+    font-size: 0.72rem; font-weight: 700; letter-spacing: 1px; margin-bottom: 24px;
+    background: rgba(255,255,255,0.06); color: #8888aa; border: 1px solid rgba(255,255,255,0.1);
+  }
+  .badge.live { background: rgba(255,60,60,0.15); color: #ff6060; border-color: rgba(255,60,60,0.3); animation: pulse-r 2s infinite; }
+  .badge.waiting { background: rgba(255,180,0,0.1); color: #ffb400; border-color: rgba(255,180,0,0.25); }
+  @keyframes pulse-r { 50% { box-shadow: 0 0 10px rgba(255,60,60,0.3); } }
+
+  /* Custom player */
+  audio { display: none; }
+
+  .player {
+    display: flex; align-items: center; gap: 14px;
+    background: rgba(255,255,255,0.05); border-radius: 40px;
+    padding: 12px 20px; margin-bottom: 24px;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  .play-btn {
+    width: 44px; height: 44px; border-radius: 50%;
+    background: #3399ff; border: none; cursor: pointer; color: #fff;
+    font-size: 1.1rem; display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; transition: background 0.2s;
+  }
+  .play-btn:hover { background: #55aaff; }
+  .play-btn:disabled { background: #444; cursor: default; }
+  .live-pill {
+    background: rgba(255,60,60,0.2); color: #ff6060;
+    border-radius: 20px; padding: 3px 10px; font-size: 0.7rem; font-weight: 700;
+    letter-spacing: 1px; border: 1px solid rgba(255,60,60,0.3);
+    white-space: nowrap;
+  }
+  .volume-wrap { flex: 1; display: flex; align-items: center; gap: 8px; }
+  .vol-icon { font-size: 1rem; color: #8888aa; cursor: pointer; }
+  input[type=range] {
+    flex: 1; height: 4px; border-radius: 2px; cursor: pointer;
+    accent-color: #3399ff; background: rgba(255,255,255,0.1);
+  }
+  .buffering-msg {
+    font-size: 0.75rem; color: #8888aa; margin-bottom: 12px; min-height: 1.2em;
+  }
+
+  .now-playing { margin-bottom: 20px; }
+  .np-label { font-size: 0.7rem; color: #8888aa; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
+  .np-track { font-size: 1rem; color: #3399ff; font-weight: 500; min-height: 1.4em; }
+
+  /* Playlist */
+  .playlist-section { text-align: left; }
+  .pl-label { font-size: 0.7rem; color: #8888aa; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+  .pl-list { list-style: none; display: flex; flex-direction: column; gap: 5px; max-height: 200px; overflow-y: auto; }
+  .pl-list::-webkit-scrollbar { width: 3px; }
+  .pl-list::-webkit-scrollbar-thumb { background: rgba(51,153,255,0.3); border-radius: 2px; }
+  .pl-item { padding: 7px 10px; border-radius: 7px; font-size: 0.82rem; color: #8888aa; display: flex; align-items: center; gap: 8px; }
+  .pl-item.active { background: rgba(51,153,255,0.1); color: #e0e0f0; }
+  .pl-num { font-size: 0.7rem; color: #3399ff; font-weight: 700; min-width: 20px; }
+
+  .meta { margin-top: 20px; font-size: 0.75rem; color: #555577; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="radio-circle" id="radio-circle">
+    <div class="rings"></div>
+    <div class="rings"></div>
+    📻
+  </div>
+
+  <div class="brand">DJ Stream</div>
+  <h1>Радио</h1>
+  <div class="badge" id="badge">Подключение...</div>
+
+  <audio id="audio"></audio>
+
+  <div class="player" id="player" style="display:none">
+    <button class="play-btn" id="play-btn" onclick="togglePlay()" title="Воспроизвести / Пауза">▶</button>
+    <span class="live-pill">● LIVE</span>
+    <div class="volume-wrap">
+      <span class="vol-icon" onclick="toggleMute()">🔊</span>
+      <input type="range" id="volume" min="0" max="1" step="0.02" value="1"
+             oninput="setVolume(this.value)" title="Громкость">
+    </div>
+  </div>
+  <div class="buffering-msg" id="buf-msg"></div>
+
+  <div class="now-playing">
+    <div class="np-label">Сейчас играет</div>
+    <div class="np-track" id="np-track">—</div>
+  </div>
+
+  <div class="playlist-section" id="playlist-section" style="display:none">
+    <div class="pl-label">Плейлист</div>
+    <ul class="pl-list" id="pl-list"></ul>
+  </div>
+
+  <div class="meta" id="meta"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
+<script>
+const radioId = location.pathname.split('/').pop();
+const audio = document.getElementById('audio');
+let hls = null;
+let ws = null;
+let started = false;
+let isLive = false;
+let muted = false;
+let prevVolume = 1;
+
+// ── Player controls ──────────────────────────────────────────────────────────
+
+function togglePlay() {
+  if (audio.paused) {
+    // Seek to live edge before playing
+    if (hls && audio.seekable.length) {
+      audio.currentTime = audio.seekable.end(audio.seekable.length - 1) - 0.5;
+    }
+    audio.play().catch(() => setMsg('Нажмите ещё раз для воспроизведения'));
+  } else {
+    audio.pause();
+  }
+}
+
+function setVolume(v) {
+  audio.volume = parseFloat(v);
+  muted = audio.volume === 0;
+  document.getElementById('volume').value = v;
+  document.querySelector('.vol-icon').textContent = muted ? '🔇' : (audio.volume < 0.4 ? '🔉' : '🔊');
+}
+
+function toggleMute() {
+  if (!muted) {
+    prevVolume = audio.volume;
+    setVolume(0);
+  } else {
+    setVolume(prevVolume || 1);
+  }
+}
+
+function setMsg(t) { document.getElementById('buf-msg').textContent = t; }
+function setPlayBtn(playing) {
+  document.getElementById('play-btn').textContent = playing ? '⏸' : '▶';
+}
+
+audio.addEventListener('playing', () => { setMsg(''); setPlayBtn(true); });
+audio.addEventListener('pause', () => { setPlayBtn(false); });
+audio.addEventListener('waiting', () => setMsg('Буферизация...'));
+audio.addEventListener('stalled', () => setMsg('Соединение прервано...'));
+
+// ── HLS ──────────────────────────────────────────────────────────────────────
+
+function startHls() {
+  const src = `/streams/radio/stream.m3u8`;
+  if (hls) { hls.destroy(); hls = null; }
+
+  if (Hls.isSupported()) {
+    hls = new Hls({
+      lowLatencyMode: false,
+      maxBufferLength: 90,               // 90s buffer — smooth over any hiccup
+      maxMaxBufferLength: 120,
+      liveSyncDurationCount: 3,          // start ~12s behind live edge
+      liveMaxLatencyDurationCount: 9999, // NEVER force-seek to live edge (no jumps!)
+      liveDurationInfinity: true,
+      fragLoadingMaxRetry: 12,
+      manifestLoadingMaxRetry: 12,
+      fragLoadingRetryDelay: 1500,
+      manifestLoadingRetryDelay: 2000,
+    });
+    hls.loadSource(src);
+    hls.attachMedia(audio);
+    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      audio.play().catch(() => setMsg('Нажмите ▶ для воспроизведения'));
+      started = true;
+    });
+    hls.on(Hls.Events.ERROR, (_, d) => {
+      if (!d.fatal) return; // hls.js retries non-fatal errors automatically
+      setMsg('Переподключение...');
+      setTimeout(() => { if (isLive) startHls(); }, 4000);
+    });
+  } else if (audio.canPlayType('application/vnd.apple.mpegurl')) {
+    audio.src = src;
+    audio.play().catch(() => setMsg('Нажмите ▶ для воспроизведения'));
+    started = true;
+  }
+}
+
+// ── WebSocket ─────────────────────────────────────────────────────────────────
+
+function connectWs() {
+  if (ws) return;
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  ws = new WebSocket(`${proto}//${location.host}/ws?radioId=${radioId}`);
+  ws.onclose = ws.onerror = () => { ws = null; };
+}
+
+// ── Playlist ──────────────────────────────────────────────────────────────────
+
+function renderPlaylist(list, currentIndex) {
+  const section = document.getElementById('playlist-section');
+  const ul = document.getElementById('pl-list');
+  if (!list || !list.length) { section.style.display = 'none'; return; }
+  section.style.display = 'block';
+  ul.innerHTML = '';
+  list.forEach((name, i) => {
+    const li = document.createElement('li');
+    li.className = 'pl-item' + (i === currentIndex ? ' active' : '');
+    li.innerHTML = `<span class="pl-num">${String(i+1).padStart(2,'0')}</span>${name}`;
+    ul.appendChild(li);
+  });
+  // Scroll active item into view
+  const active = ul.querySelector('.active');
+  if (active) active.scrollIntoView({ block: 'nearest' });
+}
+
+// ── Polling ───────────────────────────────────────────────────────────────────
+
+async function poll() {
+  try {
+    const d = await fetch(`/api/radio/info/${radioId}`).then(r => r.json());
+    const badge   = document.getElementById('badge');
+    const circle  = document.getElementById('radio-circle');
+    const npTrack = document.getElementById('np-track');
+    const meta    = document.getElementById('meta');
+    const player  = document.getElementById('player');
+
+    if (d.live) {
+      isLive = true;
+      badge.textContent = '● В ЭФИРЕ'; badge.className = 'badge live';
+      circle.className = 'radio-circle playing';
+      npTrack.textContent = d.currentTrack || '—';
+      meta.textContent = d.listeners > 0 ? `${d.listeners} слушателей` : '';
+      player.style.display = 'flex';
+      renderPlaylist(d.playlist, d.currentIndex);
+      connectWs();
+      if (!started) startHls();
+    } else {
+      isLive = false;
+      badge.textContent = 'ОФЛАЙН'; badge.className = 'badge';
+      circle.className = 'radio-circle';
+      npTrack.textContent = 'Радио сейчас не работает';
+      player.style.display = 'none';
+      setMsg('');
+      if (started) {
+        started = false;
+        if (hls) { hls.destroy(); hls = null; }
+      }
+    }
+  } catch(e) {}
+}
+
+poll();
+setInterval(poll, 6000);
+</script>
+</body>
+</html>
